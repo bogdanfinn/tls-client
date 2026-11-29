@@ -174,3 +174,17 @@ No browser automation. Just simple API calls that return the exact cookies and h
 [pckt.sh](https://pckt.sh/?utm_source=github&utm_medium=sponsor&utm_campaign=tls-client) gives you StockX, GOAT, Shopify and more as clean JSON through one API key. We handle the TLS fingerprints, proxies and retries, so you don't have to.
 
 [Get your API key](https://pckt.sh/auth/signup?utm_source=github&utm_medium=sponsor&utm_campaign=tls-client) · [Docs](https://pckt.sh/docs?utm_source=github&utm_medium=sponsor&utm_campaign=tls-client) · [Pricing](https://pckt.sh/pricing?utm_source=github&utm_medium=sponsor&utm_campaign=tls-client)
+
+---
+
+## 🌍 Need proxies?
+
+<a href="https://proxybase.org/?ref=tls-client">
+  <img src="https://proxybase.org/assets/proxybase-banner-wordmark.png" alt="ProxyBase: residential & datacenter proxies" width="100%">
+</a>
+
+[ProxyBase](https://proxybase.org/?ref=tls-client) provides geo-targeted exit IPs for scrapers and data pipelines. 150+ countries, rotating or sticky sessions, HTTP and SOCKS5.
+
+🚀 **[Get started](https://proxybase.org/?ref=tls-client)**
+
+<sub>Affiliate link: signing up through it supports the development of this project.</sub>
