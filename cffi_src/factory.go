@@ -136,6 +136,14 @@ func BuildRequest(input RequestInput) (*http.Request, *TLSClientError) {
 		return nil, NewTLSClientError(fmt.Errorf("failed to create request object: %w", err))
 	}
 
+	if input.WithBrowserHeaders && len(input.Headers) == 0 && input.CustomTlsClient == nil {
+		if browserHeaders, ok := tls_client.BrowserHeaders(getTlsClientProfile(input.TLSClientIdentifier)); ok {
+			tlsReq.Header = browserHeaders
+
+			return tlsReq, nil
+		}
+	}
+
 	headers := http.Header{}
 
 	for key, value := range input.Headers {
