@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"strings"
 	"sync"
 
 	"github.com/bogdanfinn/tls-client/profiles"
@@ -219,6 +220,13 @@ func BuildResponse(sessionId string, withSession bool, resp *http.Response, cook
 
 	bodyReader = resp.Body
 
+	// Content-Length describes the bytes on the wire. It is only a good size
+	// estimate for the decoded body when nothing decompresses it.
+	var sizeHint int64
+	if resp.Uncompressed || ce == "" || ce == "identity" {
+		sizeHint = resp.ContentLength
+	}
+
 	if !isByteResponse {
 		// Try to preview a single byte of the body reader to prevent EOF caused by empty bodies.
 		// This is probably the best way of reliably detecting empty response bodies,
@@ -242,7 +250,7 @@ func BuildResponse(sessionId string, withSession bool, resp *http.Response, cook
 			if input.StreamOutputPath != nil {
 				respBodyBytes, err = readAllBodyWithStreamToFile(bodyReader, input)
 			} else {
-				respBodyBytes, err = io.ReadAll(bodyReader)
+				respBodyBytes, err = readAllWithSizeHint(bodyReader, sizeHint)
 			}
 			if err != nil {
 				return Response{}, NewTLSClientError(err)
@@ -253,7 +261,7 @@ func BuildResponse(sessionId string, withSession bool, resp *http.Response, cook
 		if input.StreamOutputPath != nil {
 			respBodyBytes, err = readAllBodyWithStreamToFile(bodyReader, input)
 		} else {
-			respBodyBytes, err = io.ReadAll(bodyReader)
+			respBodyBytes, err = readAllWithSizeHint(bodyReader, sizeHint)
 		}
 
 		if err != nil {
@@ -261,14 +269,11 @@ func BuildResponse(sessionId string, withSession bool, resp *http.Response, cook
 		}
 	}
 
-	finalResponse := string(respBodyBytes)
-
+	var finalResponse string
 	if isByteResponse {
-		mimeType := http.DetectContentType(respBodyBytes)
-		base64Encoding := fmt.Sprintf("data:%s;base64,", mimeType)
-		base64Encoding += base64.StdEncoding.EncodeToString(respBodyBytes)
-
-		finalResponse = base64Encoding
+		finalResponse = encodeDataURI(respBodyBytes)
+	} else {
+		finalResponse = string(respBodyBytes)
 	}
 
 	response := Response{
@@ -428,7 +433,7 @@ func getTlsClient(requestInput RequestInput, sessionId string, withSession bool)
 			jar := tls_client.NewCookieJar(jarOptions...)
 			options = append(options, tls_client.WithCookieJar(jar))
 		} else {
-			options = append(options, tls_client.WithCookieJar(jar))
+			options = append(options, tls_client.WithCookieJar(newListingJar(jar)))
 		}
 	}
 
@@ -597,4 +602,54 @@ func cookiesToMap(cookies []*http.Cookie) map[string]string {
 	}
 
 	return ret
+}
+
+// maxBodySizeHint caps how much is allocated up front from a Content-Length
+// header, so a lying server cannot make us reserve an arbitrary amount of
+// memory before any body bytes arrive. Larger bodies still read fine; they
+// just grow past the hint.
+const maxBodySizeHint = 128 << 20
+
+// readAllWithSizeHint reads r to EOF like io.ReadAll, but starts with a buffer
+// sized from hint (usually Content-Length). io.ReadAll grows from 512 bytes,
+// and for large bodies the discarded intermediate buffers add up to several
+// times the body size (see issue #165).
+func readAllWithSizeHint(r io.Reader, hint int64) ([]byte, error) {
+	if hint <= 0 {
+		return io.ReadAll(r)
+	}
+	if hint > maxBodySizeHint {
+		hint = maxBodySizeHint
+	}
+
+	// One extra byte so reading exactly hint bytes does not force a grow
+	// just to observe EOF.
+	buf := make([]byte, 0, hint+1)
+	for {
+		n, err := r.Read(buf[len(buf):cap(buf)])
+		buf = buf[:len(buf)+n]
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				return buf, nil
+			}
+			return buf, err
+		}
+		if len(buf) == cap(buf) {
+			// Body is longer than announced: fall back to append's growth.
+			buf = append(buf, 0)[:len(buf)]
+		}
+	}
+}
+
+// encodeDataURI returns "data:<mime>;base64,<body>" built in a single
+// allocation instead of through Sprintf, EncodeToString and string concat.
+func encodeDataURI(body []byte) string {
+	prefix := "data:" + http.DetectContentType(body) + ";base64,"
+	var sb strings.Builder
+	sb.Grow(len(prefix) + base64.StdEncoding.EncodedLen(len(body)))
+	sb.WriteString(prefix)
+	enc := base64.NewEncoder(base64.StdEncoding, &sb)
+	_, _ = enc.Write(body)
+	_ = enc.Close()
+	return sb.String()
 }
