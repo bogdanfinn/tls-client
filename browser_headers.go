@@ -66,8 +66,20 @@ func chromiumBrandsWithVersion(chromiumMajor int, brand string, brandMajor int) 
 	greaseVersions := []string{"8", "99", "24"}
 	orders := [][3]int{{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}}
 
+	// Chromium 105 and later: "Not" + char + "A" + char + "Brand". Chromium
+	// 103 sent the earlier "updated GREASE" form with a leading char too,
+	// and 104 the legacy " Not A;Brand" at version 99; both used the same
+	// position shuffle.
+	grease := fmt.Sprintf(`"Not%sA%sBrand";v="%s"`, chars[seed%len(chars)], chars[(seed+1)%len(chars)], greaseVersions[seed%len(greaseVersions)])
+	switch chromiumMajor {
+	case 103:
+		grease = fmt.Sprintf(`"%sNot%sA%sBrand";v="%s"`, chars[seed%len(chars)], chars[(seed+1)%len(chars)], chars[(seed+2)%len(chars)], greaseVersions[seed%len(greaseVersions)])
+	case 104:
+		grease = `" Not A;Brand";v="99"`
+	}
+
 	entries := [3]string{
-		fmt.Sprintf(`"Not%sA%sBrand";v="%s"`, chars[seed%len(chars)], chars[(seed+1)%len(chars)], greaseVersions[seed%len(greaseVersions)]),
+		grease,
 		fmt.Sprintf(`"Chromium";v="%d"`, chromiumMajor),
 		fmt.Sprintf(`"%s";v="%d"`, brand, brandMajor),
 	}
@@ -104,11 +116,12 @@ func (s *headerSet) done() (http.Header, bool) {
 	return s.h, true
 }
 
-// Chromium navigation headers. Order and values as Chrome sends them on a
+// Chromium navigation headers (Chromium 103 and later). Order and values as Chrome sends them on a
 // typed-in navigation (DevTools "Copy as cURL" / tls.peet.ws captures). zstd
 // joined accept-encoding in Chrome 123 and the priority header in Chrome 124.
 func chromiumHeaders(major int, brand string, operaMajor int) (http.Header, bool) {
-	if major <= 0 {
+	// Below 103 the sec-ch-ua GREASE format is not modelled here.
+	if major < 103 {
 		return nil, false
 	}
 

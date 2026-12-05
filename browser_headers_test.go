@@ -9,11 +9,29 @@ import (
 	"github.com/bogdanfinn/tls-client/profiles"
 )
 
+func TestOperaBrandsOldChromium(t *testing.T) {
+	want := `".Not/A)Brand";v="99", "Opera";v="89", "Chromium";v="103"`
+	if got := chromiumBrandsWithVersion(103, "Opera", 89); got != want {
+		t.Errorf("Opera 89 = %s\nwant %s", got, want)
+	}
+}
+
+func TestChromiumHeadersBelow103Unsupported(t *testing.T) {
+	if h, ok := chromiumHeaders(102, "Google Chrome", 0); ok || h != nil {
+		t.Errorf("chromiumHeaders(102) = %v, %v; want nil, false", h, ok)
+	}
+}
+
 func TestChromiumBrandsKnownVersions(t *testing.T) {
 	cases := map[int]string{
 		// From issue #213, captured from Chrome 133.
 		133: `"Not(A:Brand";v="99", "Google Chrome";v="133", "Chromium";v="133"`,
 		131: `"Google Chrome";v="131", "Chromium";v="131", "Not_A Brand";v="24"`,
+		// Chrome 103 and 104 predate the current GREASE format: 103 sent
+		// the earlier "updated GREASE" text, 104 the legacy " Not A;Brand".
+		103: `".Not/A)Brand";v="99", "Google Chrome";v="103", "Chromium";v="103"`,
+		104: `"Chromium";v="104", " Not A;Brand";v="99", "Google Chrome";v="104"`,
+		105: `"Google Chrome";v="105", "Not)A;Brand";v="8", "Chromium";v="105"`,
 	}
 	for major, want := range cases {
 		if got := chromiumBrands(major, "Google Chrome"); got != want {
