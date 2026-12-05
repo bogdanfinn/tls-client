@@ -285,6 +285,10 @@ func BuildResponse(sessionId string, withSession bool, resp *http.Response, cook
 		response.Target = resp.Request.URL.String()
 	}
 
+	if input.WithRawResponse {
+		response.RawResponse = buildRawResponseHead(resp)
+	}
+
 	if withSession {
 		response.SessionId = sessionId
 	}
