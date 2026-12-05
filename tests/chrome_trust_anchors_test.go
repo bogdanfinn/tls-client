@@ -237,15 +237,19 @@ func TestChromeTrustAnchorsOnTheWire(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			// tls.peet.ws reports the extension as "Unknown extension 51764"
-			// today and may name it once the draft lands, so match the code
-			// point in decimal and not the name around it.
+			// tls.peet.ws used to report the extension as "Unknown extension
+			// 51764" with its raw bytes in "data". It now names it
+			// "trust_anchors (51764)" and lists the decoded IDs instead. Match
+			// the code point in decimal and accept either form.
 			data := ""
 			code := strconv.Itoa(trustAnchorsExtension)
 
 			for _, extension := range tlsApiResponse.TLS.Extensions {
 				if strings.Contains(extension.Name, code) {
 					data = extension.Data
+					if data == "" && len(extension.TrustAnchors) > 0 {
+						data = hex.EncodeToString(encodeTrustAnchorIDs(t, extension.TrustAnchors))
+					}
 					break
 				}
 			}
@@ -553,5 +557,47 @@ func TestChrome154TrustAnchors(t *testing.T) {
 		if ids := splitTrustAnchors(t, payload); !sort.StringsAreSorted(ids) {
 			t.Errorf("%s sent the IDs %v, expected them in ascending order", name, ids)
 		}
+	}
+}
+
+// encodeTrustAnchorIDs rebuilds a RequestedTrustAnchorList from IDs in the
+// dotted relative OID form tls.peet.ws reports, such as "44947.2.1", keeping
+// their order. Each arc is written base 128, high bit set on all but the last
+// byte, and each ID is prefixed with its length.
+func encodeTrustAnchorIDs(t *testing.T, ids []string) []byte {
+	t.Helper()
+
+	var list []byte
+
+	for _, id := range ids {
+		var encoded []byte
+
+		for _, arc := range strings.Split(id, ".") {
+			value, err := strconv.ParseUint(arc, 10, 64)
+			if err != nil {
+				t.Fatalf("trust anchor ID %q has a bad arc %q", id, arc)
+			}
+
+			chunk := []byte{byte(value & 0x7f)}
+			for value >>= 7; value > 0; value >>= 7 {
+				chunk = append([]byte{byte(value&0x7f) | 0x80}, chunk...)
+			}
+
+			encoded = append(encoded, chunk...)
+		}
+
+		list = append(list, byte(len(encoded)))
+		list = append(list, encoded...)
+	}
+
+	return append([]byte{byte(len(list) >> 8), byte(len(list))}, list...)
+}
+
+func TestEncodeTrustAnchorIDs(t *testing.T) {
+	// Taken from the start of chromeRootStore39Capture: 0x05 82df13 02 01 is
+	// 44947.2.1 and 0x08 839a648c9b2d 01 0c is 52580.200109.1.12.
+	got := hex.EncodeToString(encodeTrustAnchorIDs(t, []string{"44947.2.1", "52580.200109.1.12"}))
+	if want := "000f0582df13020108839a648c9b2d010c"; got != want {
+		t.Fatalf("got %s, want %s", got, want)
 	}
 }
