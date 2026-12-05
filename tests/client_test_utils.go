@@ -25,6 +25,7 @@ type TlsApiResponse struct {
 			Name                       string      `json:"name"`
 			ServerName                 string      `json:"server_name,omitempty"`
 			Data                       string      `json:"data,omitempty"`
+			TrustAnchors               []string    `json:"trust_anchors,omitempty"`
 			PskKeyExchangeMode         string      `json:"PSK_Key_Exchange_Mode,omitempty"`
 			SupportedGroups            []string    `json:"supported_groups,omitempty"`
 			Protocols                  []string    `json:"protocols,omitempty"`
