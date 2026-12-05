@@ -230,3 +230,14 @@ func safariHeaders(version, device string) (http.Header, bool) {
 
 	return s.done()
 }
+
+// hasRealHeaders reports whether h holds any header other than the header
+// order keys, which tls-client and the shared library set on their own.
+func hasRealHeaders(h http.Header) bool {
+	for k := range h {
+		if k != http.HeaderOrderKey && k != http.PHeaderOrderKey {
+			return true
+		}
+	}
+	return false
+}
