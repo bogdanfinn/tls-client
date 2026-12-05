@@ -87,8 +87,11 @@ type headerSet struct {
 	order []string
 }
 
+// newHeaderSet starts the order with "host": browsers send Host first over
+// HTTP/1.1, and fhttp places a header missing from the order after all the
+// ordered ones. Over HTTP/2 and HTTP/3 the entry is ignored (":authority").
 func newHeaderSet() *headerSet {
-	return &headerSet{h: http.Header{}}
+	return &headerSet{h: http.Header{}, order: []string{"host"}}
 }
 
 func (s *headerSet) add(name, value string) {

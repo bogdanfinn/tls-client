@@ -169,3 +169,14 @@ func TestBrowserHeadersReturnsCopy(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+// Over HTTP/1.1 browsers send Host first; without it in the order fhttp
+// writes it after every ordered header.
+func TestBrowserHeadersOrderStartsWithHost(t *testing.T) {
+	for _, p := range []profiles.ClientProfile{profiles.Chrome_152, profiles.Firefox_147, profiles.Safari_27_2, profiles.Safari_IOS_18_5, profiles.Opera_91} {
+		h, _ := BrowserHeaders(p)
+		if order := h[http.HeaderOrderKey]; len(order) == 0 || order[0] != "host" {
+			t.Errorf("%s: order starts with %v", p.GetClientHelloStr(), order)
+		}
+	}
+}
