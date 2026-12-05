@@ -575,7 +575,7 @@ func (c *httpClient) Do(req *http.Request) (*http.Response, error) {
 		return nil, err
 	}
 
-	resp, err := c.do(req)
+	resp, err := c.doWithRetry(req)
 
 	c.executePostHooks(req, resp, err)
 
