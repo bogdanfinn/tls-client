@@ -2,6 +2,7 @@ package tls_client_cffi_src
 
 import (
 	"errors"
+	"net"
 	"net/url"
 	"path"
 	"strings"
@@ -90,7 +91,7 @@ func (j *listingJar) AllCookies() []*http.Cookie {
 			lookupHost = key.domain
 		}
 		// https so Secure cookies are returned too.
-		u := &url.URL{Scheme: "https", Host: lookupHost, Path: key.path}
+		u := &url.URL{Scheme: "https", Host: urlHost(lookupHost), Path: key.path}
 
 		present := false
 		for _, live := range j.jar.Cookies(u) {
@@ -178,7 +179,25 @@ func AddAllCookies(client tls_client.HttpClient, cookies []*http.Cookie) error {
 		if p == "" {
 			p = "/"
 		}
-		client.SetCookies(&url.URL{Scheme: "https", Host: domain, Path: p}, []*http.Cookie{c})
+		cookie := c
+		if net.ParseIP(domain) != nil {
+			// RFC 6265 jars reject a Domain attribute on an IP host; a cookie
+			// for an IP can only be host-only.
+			cp := *c
+			cp.Domain = ""
+			cookie = &cp
+		}
+		client.SetCookies(&url.URL{Scheme: "https", Host: urlHost(domain), Path: p}, []*http.Cookie{cookie})
 	}
 	return nil
+}
+
+// urlHost returns h in the form url.URL.Host expects. IPv6 literals get
+// brackets and a port: the cookie jar only strips the brackets when it
+// splits off a port, and cookies ignore ports anyway.
+func urlHost(h string) string {
+	if strings.Contains(h, ":") {
+		return net.JoinHostPort(strings.Trim(h, "[]"), "443")
+	}
+	return h
 }

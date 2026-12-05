@@ -188,3 +188,33 @@ func equal(a, b []string) bool {
 	}
 	return true
 }
+
+func TestExportImportRoundTripIPHosts(t *testing.T) {
+	for _, base := range []string{"http://127.0.0.1:8080", "http://[::1]:8080"} {
+		src := newClientWithJar(t, defaultSessionJar(t))
+		src.SetCookies(mustURL(base+"/app/x"), []*http.Cookie{
+			{Name: "sid", Value: "abc", Path: "/"},
+			{Name: "pref", Value: "dark", Path: "/app", MaxAge: 3600},
+		})
+
+		exported, err := GetAllCookies(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(exported) != 2 {
+			t.Fatalf("%s: exported %v, want 2 cookies", base, names(exported))
+		}
+
+		dst := newClientWithJar(t, defaultSessionJar(t))
+		if err := AddAllCookies(dst, exported); err != nil {
+			t.Fatal(err)
+		}
+		if c := dst.GetCookies(mustURL(base + "/app/y")); len(c) != 2 {
+			t.Fatalf("%s: after import got %v, want sid and pref", base, c)
+		}
+		reexported, _ := GetAllCookies(dst)
+		if !equal(names(reexported), names(exported)) {
+			t.Fatalf("%s: round trip changed cookies:\n%v\n%v", base, names(exported), names(reexported))
+		}
+	}
+}
