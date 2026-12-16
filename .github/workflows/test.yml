@@ -13,3 +13,7 @@ jobs:
 
       - name: Test
         run: go test ./...
+
+      - name: Build shared library from this checkout
+        working-directory: cffi_dist
+        run: go build -mod=readonly -buildmode=c-shared -o "$RUNNER_TEMP/tls-client.so" .
