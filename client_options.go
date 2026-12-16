@@ -82,6 +82,7 @@ type httpClientConfig struct {
 	certificatePins    map[string][]string
 	certificatePinner  CertificatePinner
 	defaultHeaders     http.Header
+	browserHeaders     bool
 	connectHeaders     http.Header
 	badPinHandler      BadPinHandlerFunc
 	transportOptions   *TransportOptions
@@ -111,9 +112,6 @@ type httpClientConfig struct {
 	disableIPV4 bool
 
 	enabledBandwidthTracker bool
-
-	// browserHeaders adds the profile's browser headers to requests that carry none.
-	browserHeaders bool
 
 	preHooks  []PreRequestHookFunc
 	postHooks []PostResponseHookFunc
