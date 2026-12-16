@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"strings"
 )
 
 func Int64ToInt(x int64) (int, error) {
@@ -36,4 +37,55 @@ func generateGREASESettingValue() uint64 {
 		val = 1
 	}
 	return uint64(val)
+}
+
+// sanitizeRawQuery percent-encodes the bytes a browser percent-encodes in a
+// URL query: control bytes, space, '"', '#', '<', '>' and every non-ASCII byte
+// (the WHATWG URL Standard's query percent-encode set). url.Parse keeps such
+// bytes verbatim in RawQuery and both the HTTP/1 request line and the HTTP/2
+// :path carry RawQuery verbatim, so a literal space for example would break the
+// request line.
+//
+// Every other printable ASCII byte stays raw, as browsers send it: '[' and ']'
+// in "ids[]=1" or "filter[id]=2", '{', '}', '|', '^', '`' and '\\'. Encoding them
+// changes the request-target the server receives, which breaks APIs that sign
+// the path and query as the browser sends them. The single quote also stays raw,
+// as it did before, although browsers encode it in http(s) queries (the
+// special-query percent-encode set): this function only stops encoding.
+func sanitizeRawQuery(query string) string {
+	for i := 0; i < len(query); i++ {
+		if !isValidRawQueryByte(query[i]) {
+			var b strings.Builder
+			b.Grow(len(query) + 8)
+			b.WriteString(query[:i])
+
+			for j := i; j < len(query); j++ {
+				if isValidRawQueryByte(query[j]) {
+					b.WriteByte(query[j])
+				} else {
+					fmt.Fprintf(&b, "%%%02X", query[j])
+				}
+			}
+
+			return b.String()
+		}
+	}
+
+	return query
+}
+
+// isValidRawQueryByte reports whether a browser sends b unencoded in a URL
+// query. '%' counts as valid: it introduces a pct-encoded triplet, and encoding
+// it again would double-encode already encoded input.
+func isValidRawQueryByte(b byte) bool {
+	if b <= ' ' || b >= 0x7F {
+		return false
+	}
+
+	switch b {
+	case '"', '#', '<', '>':
+		return false
+	}
+
+	return true
 }
