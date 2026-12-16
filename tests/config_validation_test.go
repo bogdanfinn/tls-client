@@ -452,3 +452,61 @@ func TestConfigValidation_SetProxyRevalidatesProtocolRacing(t *testing.T) {
 
 	t.Logf("✓ SetProxy revalidates the racing/proxy combination")
 }
+
+func TestConfigValidation_SetProxyWithDialContext(t *testing.T) {
+	var dialer net.Dialer
+	client, err := tls_client.NewHttpClient(nil, tls_client.WithDialContext(dialer.DialContext))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := client.SetProxy("http://proxy.example.com:8080"); err == nil || !strings.Contains(err.Error(), "WithDialContext") {
+		t.Fatalf("expected a WithDialContext conflict, got %v", err)
+	}
+	if got := client.GetProxy(); got != "" {
+		t.Fatalf("rejected proxy was stored: %q", got)
+	}
+	if err := client.SetProxy(""); err != nil {
+		t.Fatalf("clearing the proxy should be allowed: %v", err)
+	}
+}
+
+func TestSetProxyReturnsSetupError(t *testing.T) {
+	const original = "http://proxy.example.com:8080"
+	client, err := tls_client.NewHttpClient(nil, tls_client.WithProxyUrl(original))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := client.SetProxy("unsupported://proxy.example.com:8080"); err == nil {
+		t.Fatal("expected unsupported proxy scheme to fail")
+	}
+	if got := client.GetProxy(); got != original {
+		t.Fatalf("GetProxy() = %q, want %q", got, original)
+	}
+}
+
+func TestSetProxyUpdatesDialer(t *testing.T) {
+	initial, replacement := &net.Dialer{}, &net.Dialer{}
+	factory := func(proxyURL string, _ time.Duration, _ *net.TCPAddr, _ http.Header, _ tls_client.Logger) (proxy.ContextDialer, error) {
+		if proxyURL == "" {
+			return initial, nil
+		}
+		return replacement, nil
+	}
+	client, err := tls_client.NewHttpClient(nil, tls_client.WithProxyDialerFactory(factory))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := client.SetProxy("http://proxy.example.com:8080"); err != nil {
+		t.Fatal(err)
+	}
+	if client.GetDialer() != replacement {
+		t.Fatal("GetDialer did not return the new proxy dialer")
+	}
+	if err := client.SetProxy(""); err != nil {
+		t.Fatal(err)
+	}
+	if client.GetDialer() != initial {
+		t.Fatal("GetDialer did not restore the original dialer")
+	}
+}
