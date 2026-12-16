@@ -64,6 +64,8 @@ type httpClient struct {
 	bandwidthTracker bandwidth.BandwidthTracker
 	config           *httpClientConfig
 	headerLck        sync.Mutex
+	proxyMu          sync.RWMutex
+	activeTransport  *transportUse
 	dialer           proxy.ContextDialer
 
 	preHooksLck  sync.RWMutex
@@ -264,18 +266,27 @@ func buildFromConfig(logger Logger, config *httpClientConfig) (*http.Client, pro
 	return client, dialer, bandwidthTracker, clientProfile, nil
 }
 
+// Snapshot the transport before calling into application hooks or doing I/O.
+func (c *httpClient) proxySnapshot() http.Client {
+	c.proxyMu.RLock()
+	defer c.proxyMu.RUnlock()
+	return c.Client
+}
+
 // CloseIdleConnections closes all idle connections of the underlying http client.
 func (c *httpClient) CloseIdleConnections() {
-	c.Client.CloseIdleConnections()
+	client := c.proxySnapshot()
+	client.CloseIdleConnections()
 }
 
 // Close releases all connections and transports of the client, including the
 // UDP sockets of HTTP/3 transports which CloseIdleConnections keeps open.
 // The client stays usable and builds new transports on the next request.
 func (c *httpClient) Close() {
-	rt, ok := c.Transport.(*roundTripper)
+	client := c.proxySnapshot()
+	rt, ok := client.Transport.(*roundTripper)
 	if !ok {
-		c.Client.CloseIdleConnections()
+		client.CloseIdleConnections()
 		return
 	}
 
@@ -284,6 +295,8 @@ func (c *httpClient) Close() {
 
 // GetDialer() returns the underlying Dialer
 func (c *httpClient) GetDialer() proxy.ContextDialer {
+	c.proxyMu.RLock()
+	defer c.proxyMu.RUnlock()
 	return c.dialer
 }
 
@@ -292,11 +305,11 @@ func (c *httpClient) GetDialer() proxy.ContextDialer {
 // consistent fingerprinting.
 func (c *httpClient) GetTLSDialer() TLSDialerFunc {
 	// Get the roundTripper from the client's transport
-	rt, ok := c.Transport.(*roundTripper)
+	rt, ok := c.proxySnapshot().Transport.(*roundTripper)
 	if !ok {
 		// Fallback to a simple TLS dialer if the transport is not a roundTripper
 		return func(ctx context.Context, network, addr string) (net.Conn, error) {
-			return c.dialer.DialContext(ctx, network, addr)
+			return c.GetDialer().DialContext(ctx, network, addr)
 		}
 	}
 
@@ -343,12 +356,14 @@ func (c *httpClient) SetProxy(proxyUrl string) error {
 		return err
 	}
 
-	c.logger.Debug("set proxy from %s to %s", c.config.proxyUrl, proxyUrl)
+	c.logger.Debug("set proxy from %s to %s", c.GetProxy(), proxyUrl)
 	return c.applyProxy(proxyUrl)
 }
 
 // GetProxy returns the proxy URL used by the client.
 func (c *httpClient) GetProxy() string {
+	c.proxyMu.RLock()
+	defer c.proxyMu.RUnlock()
 	return c.config.proxyUrl
 }
 
@@ -364,10 +379,18 @@ func (c *httpClient) applyProxy(proxyUrl string) error {
 	}
 
 	// Keep the previous configuration intact if setup fails.
+	c.proxyMu.Lock()
+	old := c.Transport
+	inUse := c.activeTransport != nil
+	c.activeTransport = nil
 	c.config.proxyUrl = proxyUrl
 	c.dialer = dialer
 	c.Transport = transport
+	c.proxyMu.Unlock()
 
+	if !inUse {
+		closeRetiredTransport(old)
+	}
 	return nil
 }
 
@@ -578,7 +601,7 @@ func (c *httpClient) do(req *http.Request) (*http.Response, error) {
 		c.logger.Debug("raw request bytes sent over wire: %d (%d kb)", len(requestBytes), len(requestBytes)/1024)
 	}
 
-	resp, err := c.Client.Do(req)
+	resp, err := c.doWithTransport(req)
 	if err != nil {
 		c.logger.Debug("failed to do request: %s", err.Error())
 		return nil, err
@@ -591,6 +614,7 @@ func (c *httpClient) do(req *http.Request) (*http.Response, error) {
 	c.logger.Debug("requested %s : status %d", req.URL.String(), resp.StatusCode)
 
 	if c.config.debug {
+		defer resp.Body.Close()
 		responseBytes, err := httputil.DumpResponse(resp, resp.ContentLength > 0)
 		if err != nil {
 			return nil, err
@@ -623,7 +647,6 @@ func (c *httpClient) do(req *http.Request) (*http.Response, error) {
 				if err != nil {
 					return nil, err
 				}
-				defer resp.Body.Close()
 			}
 
 			responseBody := io.NopCloser(bytes.NewBuffer(respBodyBytes))
