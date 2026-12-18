@@ -5,7 +5,9 @@ Go HTTP client that imitates the TLS, HTTP/2 and HTTP/3 fingerprints of real bro
 
 Built on `github.com/bogdanfinn/utls`, `fhttp`, `quic-go-utls` and `websocket`. A change in one of them only reaches
 this repo after a release there and a version bump in `go.mod`. For local work across repos, uncomment the
-`replace` directives at the bottom of `go.mod`; comment them out again before a release.
+`replace` directives at the bottom of `go.mod`; comment them out again before a release. The root `go.mod` never
+ships an active `replace`. Exception: `cffi_dist/go.mod` keeps `replace github.com/bogdanfinn/tls-client => ..`
+active, so the shared library is always built from the same checkout.
 
 ## Layout
 
