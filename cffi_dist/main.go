@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/url"
 	"sync"
+	"time"
 	"unsafe"
 
 	http "github.com/bogdanfinn/fhttp"
@@ -205,6 +206,48 @@ func addCookiesToSession(addCookiesParams *C.char) *C.char {
 	unsafePointersLck.Unlock()
 
 	return responseString
+}
+
+// asyncRequests carries finished requestAsync results to waitNext.
+var asyncRequests = tls_client_cffi_src.NewAsyncQueue[unsafe.Pointer](4096)
+
+// requestAsync starts a request like request() and returns at once with a
+// ticket (never 0). The result is collected with waitNext. The payload is
+// copied before returning, so the caller may free it right away.
+//
+//export requestAsync
+func requestAsync(requestParams *C.char) C.ulonglong {
+	payload := C.GoString(requestParams)
+
+	ticket := asyncRequests.Submit(func() unsafe.Pointer {
+		cPayload := C.CString(payload)
+		defer C.free(unsafe.Pointer(cPayload))
+
+		return unsafe.Pointer(request(cPayload))
+	})
+
+	return C.ulonglong(ticket)
+}
+
+// waitNext returns the result of the next finished requestAsync call and
+// writes its ticket to *ticket. timeoutMs 0 only checks, a negative value
+// waits until a result arrives, a positive one waits at most that many
+// milliseconds. It returns NULL, leaving *ticket untouched, when nothing
+// finished in time. The result is the same JSON request() returns and is
+// released with freeMemory(id).
+//
+//export waitNext
+func waitNext(timeoutMs C.int, ticket *C.ulonglong) *C.char {
+	t, result, ok := asyncRequests.WaitNext(time.Duration(timeoutMs) * time.Millisecond)
+	if !ok {
+		return nil
+	}
+
+	if ticket != nil {
+		*ticket = C.ulonglong(t)
+	}
+
+	return (*C.char)(result)
 }
 
 //export request
