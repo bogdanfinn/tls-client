@@ -114,6 +114,9 @@ var Safari_27_2 = ClientProfile{
 		":path",
 	},
 	connectionFlow: 10420225,
+	// Safari 27.2 sends no priority in the HEADERS frame (SETTINGS_NO_RFC7540_PRIORITIES
+	// is 1). A zero PriorityParam stops fhttp from setting its default priority.
+	headerPriority: &http2.PriorityParam{},
 }
 
 var Firefox_148 = ClientProfile{
