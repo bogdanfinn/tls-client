@@ -82,6 +82,7 @@ type httpClientConfig struct {
 	certificatePins    map[string][]string
 	certificatePinner  CertificatePinner
 	defaultHeaders     http.Header
+	browserHeaders     bool
 	connectHeaders     http.Header
 	badPinHandler      BadPinHandlerFunc
 	transportOptions   *TransportOptions
@@ -345,6 +346,21 @@ func WithClientProfile(clientProfile profiles.ClientProfile) HttpClientOption {
 func WithDefaultHeaders(defaultHeaders http.Header) HttpClientOption {
 	return func(config *httpClientConfig) {
 		config.defaultHeaders = defaultHeaders
+	}
+}
+
+// WithBrowserHeaders adds the navigation headers of the client profile's
+// browser (see BrowserHeaders), with the browser's header order, to every
+// request that carries no headers of its own. A request with any header set,
+// other than the header order keys, is left as it is. Profiles that do not
+// belong to a browser get nothing, and WithDefaultHeaders takes precedence.
+//
+// The headers include accept-encoding, as the browser sends it. As with any
+// Accept-Encoding you set yourself, the response body then arrives encoded:
+// decompress it with http.DecompressBodyByType.
+func WithBrowserHeaders() HttpClientOption {
+	return func(config *httpClientConfig) {
+		config.browserHeaders = true
 	}
 }
 

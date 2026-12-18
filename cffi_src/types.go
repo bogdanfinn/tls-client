@@ -49,6 +49,12 @@ type CookiesFromSessionOutput struct {
 
 // RequestInput is the data a Python client can construct a client and request from.
 type RequestInput struct {
+	// WithBrowserHeaders sends the navigation headers of the tlsClientIdentifier's
+	// browser, with the browser's header order, when "headers" is empty. Not used
+	// with a customTlsClient or for app profiles. The body may arrive encoded; the
+	// shared library decompresses it as usual.
+	WithBrowserHeaders bool `json:"withBrowserHeaders"`
+
 	CertificatePinningHosts     map[string][]string `json:"certificatePinningHosts"`
 	CustomTlsClient             *CustomTlsClient    `json:"customTlsClient"`
 	TransportOptions            *TransportOptions   `json:"transportOptions"`
