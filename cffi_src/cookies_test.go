@@ -100,10 +100,11 @@ func TestSetCookiesToSessionRoundTrips(t *testing.T) {
 }
 
 func TestAllCookiesRefusesAJarItCannotEnumerate(t *testing.T) {
-	// The control is the tls-client jar above, which enumerates. A bare fhttp
-	// jar cannot, and both functions say so instead of returning nothing.
+	// The control is the tls-client jar above, which enumerates. A jar with
+	// only the two http.CookieJar methods cannot, and both functions say so
+	// instead of returning nothing.
 	plain, _ := cookiejar.New(nil)
-	client, err := tls_client.NewHttpClient(tls_client.NewNoopLogger(), tls_client.WithCookieJar(plain))
+	client, err := tls_client.NewHttpClient(tls_client.NewNoopLogger(), tls_client.WithCookieJar(struct{ http.CookieJar }{plain}))
 	if err != nil {
 		t.Fatal(err)
 	}
