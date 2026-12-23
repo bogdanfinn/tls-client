@@ -53,6 +53,7 @@ const requestPromise = new Promise((resolve, reject) => {
         const responseObject = JSON.parse(response)
 
         console.log(responseObject)
+        tlsClientLibrary.freeMemory(responseObject.id)
         resolve(responseObject)
     })
 })
@@ -60,14 +61,16 @@ const requestPromise = new Promise((resolve, reject) => {
 
 const payload = {
     sessionId: 'my-session-id',
-    url: "https://example.com",
+    url: "https://microsoft.com",
 }
 
-const cookiePromise = new Promise((resolve, reject) => {
+// the session only exists once the first request has created it, so wait for that
+const cookiePromise = requestPromise.then(() => new Promise((resolve, reject) => {
     tlsClientLibrary.getCookiesFromSession.async(JSON.stringify(payload), (err, cookiesResponse) => {
         const cookiesInSession = JSON.parse(cookiesResponse)
 
         console.log(cookiesInSession)
+        tlsClientLibrary.freeMemory(cookiesInSession.id)
         resolve(cookiesInSession)
     })
-})
+}))

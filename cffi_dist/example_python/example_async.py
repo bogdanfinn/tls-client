@@ -46,6 +46,8 @@ def poll_loop():
 
 def send(payload):
     future = Future()
+    # poll_loop can get the result before requestAsync has returned the ticket,
+    # the lock makes it wait until the ticket is stored
     with pending_lock:
         ticket = requestAsync(json.dumps(payload).encode('utf-8'))
         pending[ticket] = future

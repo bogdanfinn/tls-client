@@ -236,6 +236,11 @@ func requestAsync(requestParams *C.char) C.ulonglong {
 // finished in time. The result is the same JSON request() returns and is
 // released with freeMemory(id).
 //
+// There is one queue per process, so collect results in one place: two threads
+// that each run their own waitNext loop take each other's results. While a
+// thread waits, a result can arrive before requestAsync has returned its
+// ticket, so store the ticket under a lock the waiting thread takes too.
+//
 //export waitNext
 func waitNext(timeoutMs C.int, ticket *C.ulonglong) *C.char {
 	t, result, ok := asyncRequests.WaitNext(time.Duration(timeoutMs) * time.Millisecond)
