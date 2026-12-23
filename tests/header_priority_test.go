@@ -19,6 +19,7 @@ func TestSafariHeadersFrameHasNoPriority(t *testing.T) {
 	for name, profile := range map[string]profiles.ClientProfile{
 		"safari_ios_26_0": profiles.Safari_IOS_26_0,
 		"safari_27_2":     profiles.Safari_27_2,
+		"safari_27_3":     profiles.Safari_27_3,
 	} {
 		t.Run(name, func(t *testing.T) {
 			client, err := tls_client.NewHttpClient(nil, skipPeetCertVerify, tls_client.WithClientProfile(profile))

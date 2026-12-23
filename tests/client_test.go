@@ -77,6 +77,9 @@ func TestClients(t *testing.T) {
 	t.Log("testing safari 16")
 	safari_16_0(t)
 	time.Sleep(2 * time.Second)
+	t.Log("testing safari 27.3")
+	safari_27_3(t)
+	time.Sleep(2 * time.Second)
 	t.Log("testing safari ios 16")
 	safari_iOS_16_0(t)
 	time.Sleep(2 * time.Second)
@@ -449,6 +452,32 @@ func safari_16_0(t *testing.T) {
 	}
 
 	compareResponse(t, "safari", clientFingerprints[safari][tls.HelloSafari_16_0.Str()], resp)
+}
+
+func safari_27_3(t *testing.T) {
+	options := []tls_client.HttpClientOption{
+		skipPeetCertVerify,
+		tls_client.WithClientProfile(profiles.Safari_27_3),
+	}
+
+	client, err := tls_client.NewHttpClient(nil, options...)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	req, err := http.NewRequest(http.MethodGet, peetApiEndpoint, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	req.Header = defaultHeader
+
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	compareResponse(t, "safari", clientFingerprints[safari][profiles.Safari_27_3.GetClientHelloStr()], resp)
 }
 
 func safari_iOS_16_0(t *testing.T) {
