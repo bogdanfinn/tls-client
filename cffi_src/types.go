@@ -54,6 +54,7 @@ type RequestInput struct {
 	TransportOptions            *TransportOptions   `json:"transportOptions"`
 	Headers                     map[string]string   `json:"headers"`
 	DefaultHeaders              map[string][]string `json:"defaultHeaders"`
+	Retry                       *RetryOptions       `json:"retry"`
 	ConnectHeaders              map[string][]string `json:"connectHeaders"`
 	LocalAddress                *string             `json:"localAddress"`
 	ServerNameOverwrite         *string             `json:"serverNameOverwrite"`
@@ -218,6 +219,18 @@ type Response struct {
 	UsedProtocol string              `json:"usedProtocol"`
 	Bandwidth    *BandwidthUsage     `json:"bandwidth,omitempty"`
 	Status       int                 `json:"status"`
+}
+
+// RetryOptions retries transport errors, 429 and 5xx responses other than 501,
+// whatever the request method, with exponential backoff between the attempts.
+// It must be set when the session is created.
+type RetryOptions struct {
+	// MaxRetries is how many times a request is sent again after the first attempt.
+	MaxRetries int `json:"maxRetries"`
+	// MinBackoffMilliseconds is the wait before the first retry. Zero means 500.
+	MinBackoffMilliseconds int `json:"minBackoffMilliseconds"`
+	// MaxBackoffMilliseconds caps every wait, including Retry-After. Zero means 30000.
+	MaxBackoffMilliseconds int `json:"maxBackoffMilliseconds"`
 }
 
 // BandwidthUsage is measured on the raw connection, so TLS and header overhead are included.

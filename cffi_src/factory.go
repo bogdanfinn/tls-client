@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"sync"
+	"time"
 
 	"github.com/bogdanfinn/tls-client/profiles"
 	"golang.org/x/net/html/charset"
@@ -407,6 +408,14 @@ func getTlsClient(requestInput RequestInput, sessionId string, withSession bool)
 
 	if requestInput.WithBandwidthTracker {
 		options = append(options, tls_client.WithBandwidthTracker())
+	}
+
+	if requestInput.Retry != nil {
+		options = append(options, tls_client.WithRetry(tls_client.RetryPolicy{
+			MaxRetries: requestInput.Retry.MaxRetries,
+			MinBackoff: time.Duration(requestInput.Retry.MinBackoffMilliseconds) * time.Millisecond,
+			MaxBackoff: time.Duration(requestInput.Retry.MaxBackoffMilliseconds) * time.Millisecond,
+		}))
 	}
 
 	if len(requestInput.CertificatePinningHosts) > 0 {
