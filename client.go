@@ -604,6 +604,15 @@ func (c *httpClient) do(req *http.Request) (*http.Response, error) {
 		req.Header = c.config.defaultHeaders.Clone()
 	}
 
+	if c.config.browserHeaders && len(c.config.defaultHeaders) == 0 && !hasRealHeaders(req.Header) {
+		if browserHeaders, ok := BrowserHeaders(c.config.clientProfile); ok {
+			if c.config.forceHttp1 || (req.URL != nil && req.URL.Scheme == "http") {
+				delete(browserHeaders, "priority")
+			}
+			req.Header = browserHeaders
+		}
+	}
+
 	req.Header[http.HeaderOrderKey] = allToLower(req.Header[http.HeaderOrderKey])
 	c.headerLck.Unlock()
 

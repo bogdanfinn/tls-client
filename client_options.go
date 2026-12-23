@@ -82,6 +82,7 @@ type httpClientConfig struct {
 	certificatePins    map[string][]string
 	certificatePinner  CertificatePinner
 	defaultHeaders     http.Header
+	browserHeaders     bool
 	connectHeaders     http.Header
 	badPinHandler      BadPinHandlerFunc
 	transportOptions   *TransportOptions
@@ -345,6 +346,20 @@ func WithClientProfile(clientProfile profiles.ClientProfile) HttpClientOption {
 func WithDefaultHeaders(defaultHeaders http.Header) HttpClientOption {
 	return func(config *httpClientConfig) {
 		config.defaultHeaders = defaultHeaders
+	}
+}
+
+// WithBrowserHeaders adds the navigation headers of the client profile's
+// browser (see BrowserHeaders), with the browser's header order, to every
+// request that carries no headers of its own. A request with any header set,
+// other than the header order keys, is left as it is, and WithDefaultHeaders
+// takes precedence. Profiles without a template get nothing, see BrowserHeaders.
+//
+// Chromium sends no priority header over HTTP/1.1. It is left out for http://
+// URLs and with WithForceHttp1, but not when a server picks HTTP/1.1 itself.
+func WithBrowserHeaders() HttpClientOption {
+	return func(config *httpClientConfig) {
+		config.browserHeaders = true
 	}
 }
 
