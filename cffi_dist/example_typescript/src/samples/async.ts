@@ -35,11 +35,13 @@ const payload: TLSClientRequestPayload = {
 };
 
 
-tlsClient.requestAsync(payload).then((response) => console.log(response))
-
 const fetchCookiesPayload: TLSClientFetchCookiesForSessionRequestPayload = {
     sessionId: 'my-session-id',
     url: 'https://www.google.com',
 };
 
-tlsClient.getCookiesFromSessionAsync(fetchCookiesPayload).then((response) => console.log(response));
+// the session only exists once the first request has created it, so wait for that
+tlsClient.requestAsync(payload)
+    .then((response) => console.log(response))
+    .then(() => tlsClient.getCookiesFromSessionAsync(fetchCookiesPayload))
+    .then((response) => console.log(response));
