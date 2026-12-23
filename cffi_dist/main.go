@@ -208,6 +208,70 @@ func addCookiesToSession(addCookiesParams *C.char) *C.char {
 	return responseString
 }
 
+//export getAllCookiesFromSession
+func getAllCookiesFromSession(params *C.char) *C.char {
+	input := tls_client_cffi_src.GetAllCookiesFromSessionInput{}
+	if err := json.Unmarshal([]byte(C.GoString(params)), &input); err != nil {
+		return handleErrorResponse("", false, tls_client_cffi_src.NewTLSClientError(err))
+	}
+
+	tlsClient, err := tls_client_cffi_src.GetClient(input.SessionId)
+	if err != nil {
+		return handleErrorResponse(input.SessionId, true, tls_client_cffi_src.NewTLSClientError(err))
+	}
+
+	cookies, err := tls_client_cffi_src.GetAllCookies(tlsClient)
+	if err != nil {
+		return handleErrorResponse(input.SessionId, true, tls_client_cffi_src.NewTLSClientError(err))
+	}
+
+	return cookiesOutput(input.SessionId, cookies)
+}
+
+//export addAllCookiesToSession
+func addAllCookiesToSession(params *C.char) *C.char {
+	input := tls_client_cffi_src.AddAllCookiesToSessionInput{}
+	if err := json.Unmarshal([]byte(C.GoString(params)), &input); err != nil {
+		return handleErrorResponse("", false, tls_client_cffi_src.NewTLSClientError(err))
+	}
+
+	tlsClient, err := tls_client_cffi_src.GetClient(input.SessionId)
+	if err != nil {
+		return handleErrorResponse(input.SessionId, true, tls_client_cffi_src.NewTLSClientError(err))
+	}
+
+	if err := tls_client_cffi_src.AddAllCookies(tlsClient, buildCookies(input.Cookies)); err != nil {
+		return handleErrorResponse(input.SessionId, true, tls_client_cffi_src.NewTLSClientError(err))
+	}
+
+	cookies, err := tls_client_cffi_src.GetAllCookies(tlsClient)
+	if err != nil {
+		return handleErrorResponse(input.SessionId, true, tls_client_cffi_src.NewTLSClientError(err))
+	}
+
+	return cookiesOutput(input.SessionId, cookies)
+}
+
+func cookiesOutput(sessionId string, cookies []*http.Cookie) *C.char {
+	out := tls_client_cffi_src.CookiesFromSessionOutput{
+		Id:      uuid.New().String(),
+		Cookies: transformCookies(cookies),
+	}
+
+	jsonResponse, marshallError := json.Marshal(out)
+	if marshallError != nil {
+		return handleErrorResponse(sessionId, true, tls_client_cffi_src.NewTLSClientError(marshallError))
+	}
+
+	responseString := C.CString(string(jsonResponse))
+
+	unsafePointersLck.Lock()
+	unsafePointers[out.Id] = responseString
+	unsafePointersLck.Unlock()
+
+	return responseString
+}
+
 // asyncRequests carries finished requestAsync results to waitNext.
 var asyncRequests = tls_client_cffi_src.NewAsyncQueue[unsafe.Pointer](4096)
 

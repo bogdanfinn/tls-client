@@ -428,7 +428,7 @@ func getTlsClient(requestInput RequestInput, sessionId string, withSession bool)
 			jar := tls_client.NewCookieJar(jarOptions...)
 			options = append(options, tls_client.WithCookieJar(jar))
 		} else {
-			options = append(options, tls_client.WithCookieJar(jar))
+			options = append(options, tls_client.WithCookieJar(newListingJar(jar)))
 		}
 	}
 
