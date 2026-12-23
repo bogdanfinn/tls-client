@@ -285,6 +285,10 @@ func BuildResponse(sessionId string, withSession bool, resp *http.Response, cook
 		response.Target = resp.Request.URL.String()
 	}
 
+	if input.WithRawResponse {
+		response.RawResponse = buildRawResponseHead(resp)
+	}
+
 	if withSession {
 		response.SessionId = sessionId
 	}
@@ -372,8 +376,13 @@ func getTlsClient(requestInput RequestInput, sessionId string, withSession bool)
 		options = append(options, tls_client.WithDisableIPV4())
 	}
 
+	// The transport is built once per session but withRawResponse is set per
+	// request, so the headers are always captured. Otherwise the order and case
+	// of rawResponse would depend on the request that created the session.
+	transportOptions := &tls_client.TransportOptions{}
+
 	if requestInput.TransportOptions != nil {
-		transportOptions := &tls_client.TransportOptions{
+		transportOptions = &tls_client.TransportOptions{
 			DisableKeepAlives:      requestInput.TransportOptions.DisableKeepAlives,
 			DisableCompression:     requestInput.TransportOptions.DisableCompression,
 			MaxIdleConns:           requestInput.TransportOptions.MaxIdleConns,
@@ -388,9 +397,10 @@ func getTlsClient(requestInput RequestInput, sessionId string, withSession bool)
 			ResponseHeaderTimeout:  requestInput.TransportOptions.ResponseHeaderTimeout,
 			// RootCAs:                requestInput.TransportOptions.RootCAs,
 		}
-
-		options = append(options, tls_client.WithTransportOptions(transportOptions))
 	}
+
+	transportOptions.CaptureRawResponseHeaders = true
+	options = append(options, tls_client.WithTransportOptions(transportOptions))
 
 	if requestInput.LocalAddress != nil {
 		localAddr, err := net.ResolveTCPAddr("", *requestInput.LocalAddress)

@@ -89,6 +89,11 @@ type RequestInput struct {
 	WithRandomTLSExtensionOrder bool                `json:"withRandomTLSExtensionOrder"`
 	// WithBandwidthTracker adds "bandwidth" to the response. Must be set when the session is created.
 	WithBandwidthTracker bool `json:"withBandwidthTracker"`
+	// WithRawResponse adds "rawResponse" to the response: the status line and
+	// headers as HTTP/1.1 text, in wire order and case over HTTP/1.x and in
+	// arrival order over HTTP/2. HTTP/3 headers are canonical and sorted. The
+	// body stays in "body".
+	WithRawResponse bool `json:"withRawResponse"`
 }
 
 // CustomTlsClient contains custom TLS specifications to construct a client from.
@@ -217,7 +222,10 @@ type Response struct {
 	Target       string              `json:"target"`
 	UsedProtocol string              `json:"usedProtocol"`
 	Bandwidth    *BandwidthUsage     `json:"bandwidth,omitempty"`
-	Status       int                 `json:"status"`
+	// RawResponse is the status line and headers as HTTP/1.1 text, set when
+	// the request had withRawResponse.
+	RawResponse string `json:"rawResponse,omitempty"`
+	Status      int    `json:"status"`
 }
 
 // BandwidthUsage is measured on the raw connection, so TLS and header overhead are included.

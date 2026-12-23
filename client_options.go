@@ -49,6 +49,11 @@ type TransportOptions struct {
 	ReadBufferSize         int   // If zero, a default (currently 4KB) is used.
 	DisableKeepAlives      bool
 	DisableCompression     bool
+	// CaptureRawResponseHeaders fills http.Response.RawHeaders with the
+	// response header fields as received: original case and wire order
+	// over HTTP/1.x, lowercase and arrival order over HTTP/2. Not filled
+	// for HTTP/3. Response.Header is filled as usual either way.
+	CaptureRawResponseHeaders bool
 }
 
 type (

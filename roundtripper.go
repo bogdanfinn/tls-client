@@ -612,6 +612,7 @@ func (rt *roundTripper) dialTLSWithSetup(ctx context.Context, network, addr stri
 			t2.DisableCompression = rt.transportOptions.DisableCompression
 			t2.ReadIdleTimeout = rt.transportOptions.ReadIdleTimeout
 			t2.PingTimeout = rt.transportOptions.PingTimeout
+			t2.CaptureRawResponseHeaders = rt.transportOptions.CaptureRawResponseHeaders
 			// The HTTP/2 transport reads ResponseHeaderTimeout and
 			// DisableKeepAlives from its HTTP/1 transport.
 			t2.SetT1(rt.buildHttp1Transport())
@@ -729,6 +730,7 @@ func (rt *roundTripper) buildHttp1Transport() *http.Transport {
 		t.WriteBufferSize = rt.transportOptions.WriteBufferSize
 		t.ReadBufferSize = rt.transportOptions.ReadBufferSize
 		t.ResponseHeaderTimeout = rt.transportOptions.ResponseHeaderTimeout
+		t.CaptureRawResponseHeaders = rt.transportOptions.CaptureRawResponseHeaders
 	}
 
 	return t
