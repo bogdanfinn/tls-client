@@ -1,14 +1,15 @@
-const ffi = require('ffi-napi');
+const koffi = require('koffi');
 
 // load the tls-client shared package for your OS you are currently running your nodejs script (this one loads the linux build)
-const tlsClientLibrary = ffi.Library('./../dist/tls-client-xgo-1.16.0-linux-amd64.so', {
-    'request': ['string', ['string']],
-    'getCookiesFromSession': ['string', ['string']],
-    'addCookiesToSession': ['string', ['string']],
-    'freeMemory': ["void", ['string']],
-    'destroyAll': ['string', []],
-    'destroySession': ['string', ['string']]
-});
+const library = koffi.load('./../dist/tls-client-xgo-1.16.0-linux-amd64.so');
+const tlsClientLibrary = {
+    'request': library.func('request', 'string', ['string']),
+    'getCookiesFromSession': library.func('getCookiesFromSession', 'string', ['string']),
+    'addCookiesToSession': library.func('addCookiesToSession', 'string', ['string']),
+    'freeMemory': library.func('freeMemory', 'void', ['string']),
+    'destroyAll': library.func('destroyAll', 'string', []),
+    'destroySession': library.func('destroySession', 'string', ['string'])
+};
 
 const requestPayload = {
     "tlsClientIdentifier": "chrome_150",
