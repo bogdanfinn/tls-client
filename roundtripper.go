@@ -717,6 +717,7 @@ func (rt *roundTripper) buildHttp1Transport() *http.Transport {
 	t := &http.Transport{DialContext: rt.dial, DialTLSContext: rt.dialTLS, TLSClientConfig: utlsConfig, ConnectionFlow: rt.connectionFlow, IdleConnTimeout: idleConnectionTimeout}
 
 	if rt.transportOptions != nil {
+		t.LenientResponseHeaders = rt.transportOptions.LenientResponseHeaders
 		t.DisableKeepAlives = rt.transportOptions.DisableKeepAlives
 		t.DisableCompression = rt.transportOptions.DisableCompression
 		t.MaxIdleConns = rt.transportOptions.MaxIdleConns

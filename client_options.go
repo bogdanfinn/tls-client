@@ -18,6 +18,12 @@ import (
 type HttpClientOption func(config *httpClientConfig)
 
 type TransportOptions struct {
+	// LenientResponseHeaders skips malformed header lines in HTTP/1.x
+	// responses (for example a name with characters not allowed in a
+	// header name) instead of failing the request with "malformed MIME
+	// header line". HTTP/2 and HTTP/3 responses are not affected.
+	LenientResponseHeaders bool
+
 	// KeyLogWriter is an io.Writer that the TLS client will use to write the
 	// TLS master secrets to. This can be used to decrypt TLS connections in
 	// Wireshark and other applications.
