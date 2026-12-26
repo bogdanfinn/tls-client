@@ -41,5 +41,11 @@ GOOS=windows CGO_ENABLED=1 GOARCH=386 CC="i686-w64-mingw32-gcc" go build -buildm
 echo 'Build Windows 64 Bit'
 GOOS=windows CGO_ENABLED=1 GOARCH=amd64 CC="x86_64-w64-mingw32-gcc" go build -buildmode=c-shared -o ./dist/tls-client-windows-64-$1.dll
 
+# CC is needed when you cross compile from OSX to Windows. mingw-w64 gcc has no
+# ARM64 target, use llvm-mingw (https://github.com/mstorsjo/llvm-mingw) instead.
+# Also not covered by xgo below.
+echo 'Build Windows ARM64'
+GOOS=windows CGO_ENABLED=1 GOARCH=arm64 CC="aarch64-w64-mingw32-clang" go build -buildmode=c-shared -o ./dist/tls-client-windows-arm64-$1.dll
+
 echo 'Build with xgo'
 xgo -buildmode=c-shared -targets=linux/386,linux/amd64,linux/arm-5,linux/arm-6,linux/arm-7,linux/arm64,linux/ppc64le,linux/riscv64,linux/s390x,windows/386,windows/amd64,darwin/amd64,darwin/arm64 -out dist/tls-client-xgo-$1 .
