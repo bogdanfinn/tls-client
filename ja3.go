@@ -22,6 +22,10 @@ type CandidateCipherSuites struct {
 }
 
 func GetSpecFactoryFromJa3String(ja3String string, supportedSignatureAlgorithms, supportedDelegatedCredentialsAlgorithms, supportedVersions, keyShareCurves, supportedProtocolsALPN, supportedProtocolsALPS []string, echCandidateCipherSuites []CandidateCipherSuites, candidatePayloads []uint16, certCompressionAlgorithms []string, recordSizeLimit uint16, trustAnchorsPayload string) (func() (tls.ClientHelloSpec, error), error) {
+	if parts := strings.Count(ja3String, ",") + 1; parts < 5 {
+		return nil, fmt.Errorf("%q is not a valid ja3 string: want 5 comma separated parts, got %d", ja3String, parts)
+	}
+
 	// One process keeps one anchor order, and the factory runs per ClientHello,
 	// so the order is drawn here.
 	var trustAnchors []byte

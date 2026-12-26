@@ -128,12 +128,12 @@ func BuildRequest(input RequestInput) (*http.Request, *TLSClientError) {
 		tlsReq, err = http.NewRequest(input.RequestMethod, input.RequestUrl, nil)
 	}
 
-	if input.RequestHostOverride != nil {
-		tlsReq.Host = *input.RequestHostOverride
-	}
-
 	if err != nil {
 		return nil, NewTLSClientError(fmt.Errorf("failed to create request object: %w", err))
+	}
+
+	if input.RequestHostOverride != nil {
+		tlsReq.Host = *input.RequestHostOverride
 	}
 
 	headers := http.Header{}
@@ -150,6 +150,15 @@ func BuildRequest(input RequestInput) (*http.Request, *TLSClientError) {
 }
 
 func readAllBodyWithStreamToFile(respBody io.Reader, input RequestInput) ([]byte, error) {
+	blockSize := 1024 // 1 KB
+	if input.StreamOutputBlockSize != nil {
+		blockSize = *input.StreamOutputBlockSize
+	}
+	// make panics on a negative size, and reading into an empty buffer never reaches EOF.
+	if blockSize < 1 {
+		return nil, fmt.Errorf("streamOutputBlockSize must be at least 1, got %d", blockSize)
+	}
+
 	var respBodyBytes []byte
 	var err error
 	bodyLen := 0
@@ -163,10 +172,6 @@ func readAllBodyWithStreamToFile(respBody io.Reader, input RequestInput) ([]byte
 		}
 	}()
 
-	blockSize := 1024 // 1 KB
-	if input.StreamOutputBlockSize != nil {
-		blockSize = *input.StreamOutputBlockSize
-	}
 	buf := make([]byte, blockSize)
 	// Read the response body
 	for {
@@ -459,12 +464,15 @@ func getTlsClient(requestInput RequestInput, sessionId string, withSession bool)
 	}
 
 	tlsClient, err := tls_client.NewHttpClient(tls_client.NewNoopLogger(), options...)
+	if err != nil {
+		return nil, err
+	}
 
 	if withSession {
 		clients[sessionId] = tlsClient
 	}
 
-	return tlsClient, err
+	return tlsClient, nil
 }
 
 func getCustomTlsClientProfile(customClientDefinition *CustomTlsClient) (tls.ClientHelloID, map[http2.SettingID]uint32, []http2.SettingID, []string, uint32, []http2.Priority, *http2.PriorityParam, uint32, bool, map[uint64]uint64, []uint64, uint32, []string, bool, error) {

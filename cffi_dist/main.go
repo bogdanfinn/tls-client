@@ -251,7 +251,15 @@ func waitNext(timeoutMs C.int, ticket *C.ulonglong) *C.char {
 }
 
 //export request
-func request(requestParams *C.char) *C.char {
+func request(requestParams *C.char) (out *C.char) {
+	// The host can't recover a Go panic, it would end its whole process. This also covers
+	// requestAsync, which runs request on a goroutine.
+	defer func() {
+		if r := recover(); r != nil {
+			out = handleErrorResponse("", false, tls_client_cffi_src.NewTLSClientError(fmt.Errorf("request panicked: %v", r)))
+		}
+	}()
+
 	requestParamsJson := C.GoString(requestParams)
 
 	requestInput := tls_client_cffi_src.RequestInput{}
