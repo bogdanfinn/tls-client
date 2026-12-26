@@ -64,6 +64,8 @@ type httpClient struct {
 	bandwidthTracker bandwidth.BandwidthTracker
 	config           *httpClientConfig
 	headerLck        sync.Mutex
+	proxyMu          sync.RWMutex
+	activeTransport  *transportUse
 	dialer           proxy.ContextDialer
 
 	preHooksLck  sync.RWMutex
@@ -161,22 +163,16 @@ func validateConfig(config *httpClientConfig) error {
 		return fmt.Errorf("invalid config: cannot set both proxy URL and custom proxy dialer factory (only one will be used)")
 	}
 
-	if config.dialContext != nil && (config.proxyUrl != "" || config.proxyDialerFactory != nil) {
+	return validateProxyConfig(config.proxyUrl, config)
+}
+
+// validateProxyConfig runs both at construction and before changing the proxy.
+func validateProxyConfig(proxyUrl string, config *httpClientConfig) error {
+	if config.dialContext != nil && (proxyUrl != "" || config.proxyDialerFactory != nil) {
 		return fmt.Errorf("invalid config: WithDialContext overrides the built-in proxy logic. If you use a custom dialer, you must handle the proxy connection (CONNECT handshake) yourself inside that dialer.")
 	}
 
-	if err := validateProxyConfig(config.proxyUrl, config); err != nil {
-		return err
-	}
-
-	return nil
-}
-
-// validateProxyConfig checks whether proxyUrl can serve every protocol the given config
-// allows. Only SOCKS5 proxies support UDP (via UDP ASSOCIATE), which HTTP/3 needs, so
-// combining protocol racing with any other proxy scheme would let the HTTP/3 traffic
-// bypass the proxy entirely and leak the real IP address.
-func validateProxyConfig(proxyUrl string, config *httpClientConfig) error {
+	// Only SOCKS5 supports UDP for the HTTP/3 leg of protocol racing.
 	if proxyUrl == "" || !config.enableProtocolRacing {
 		return nil
 	}
@@ -213,34 +209,23 @@ func (c *customContextDialer) DialContext(ctx context.Context, network, addr str
 	return c.dialContext(ctx, network, addr)
 }
 
+func buildDialer(logger Logger, config *httpClientConfig, proxyUrl string) (proxy.ContextDialer, error) {
+	switch {
+	case config.dialContext != nil:
+		return &customContextDialer{dialContext: config.dialContext}, nil
+	case config.proxyDialerFactory != nil:
+		return config.proxyDialerFactory(proxyUrl, config.timeout, config.localAddr, config.connectHeaders, logger)
+	case proxyUrl != "":
+		return newConnectDialer(proxyUrl, config.timeout, config.localAddr, config.dialer, config.connectHeaders, logger)
+	default:
+		return newDirectDialer(config.timeout, config.localAddr, config.dialer), nil
+	}
+}
+
 func buildFromConfig(logger Logger, config *httpClientConfig) (*http.Client, proxy.ContextDialer, bandwidth.BandwidthTracker, profiles.ClientProfile, error) {
-	var dialer proxy.ContextDialer
-	dialer = newDirectDialer(config.timeout, config.localAddr, config.dialer)
-
-	if config.proxyUrl != "" && config.proxyDialerFactory == nil {
-		proxyDialer, err := newConnectDialer(config.proxyUrl, config.timeout, config.localAddr, config.dialer, config.connectHeaders, logger)
-		if err != nil {
-			return nil, nil, nil, profiles.ClientProfile{}, err
-		}
-
-		dialer = proxyDialer
-	}
-
-	if config.proxyDialerFactory != nil {
-		proxyDialer, err := config.proxyDialerFactory(config.proxyUrl, config.timeout, config.localAddr, config.connectHeaders, logger)
-		if err != nil {
-			return nil, nil, nil, profiles.ClientProfile{}, err
-		}
-
-		dialer = proxyDialer
-	}
-
-	// If a custom DialContext is provided, it takes precedence over everything.
-	// This allows the user to have full control over the TCP connection (ZeroDNS, socket tracking, etc).
-	if config.dialContext != nil {
-		dialer = &customContextDialer{
-			dialContext: config.dialContext,
-		}
+	dialer, err := buildDialer(logger, config, config.proxyUrl)
+	if err != nil {
+		return nil, nil, nil, profiles.ClientProfile{}, err
 	}
 
 	var redirectFunc func(req *http.Request, via []*http.Request) error
@@ -281,18 +266,27 @@ func buildFromConfig(logger Logger, config *httpClientConfig) (*http.Client, pro
 	return client, dialer, bandwidthTracker, clientProfile, nil
 }
 
+// Snapshot the transport before calling into application hooks or doing I/O.
+func (c *httpClient) proxySnapshot() http.Client {
+	c.proxyMu.RLock()
+	defer c.proxyMu.RUnlock()
+	return c.Client
+}
+
 // CloseIdleConnections closes all idle connections of the underlying http client.
 func (c *httpClient) CloseIdleConnections() {
-	c.Client.CloseIdleConnections()
+	client := c.proxySnapshot()
+	client.CloseIdleConnections()
 }
 
 // Close releases all connections and transports of the client, including the
 // UDP sockets of HTTP/3 transports which CloseIdleConnections keeps open.
 // The client stays usable and builds new transports on the next request.
 func (c *httpClient) Close() {
-	rt, ok := c.Transport.(*roundTripper)
+	client := c.proxySnapshot()
+	rt, ok := client.Transport.(*roundTripper)
 	if !ok {
-		c.Client.CloseIdleConnections()
+		client.CloseIdleConnections()
 		return
 	}
 
@@ -301,6 +295,8 @@ func (c *httpClient) Close() {
 
 // GetDialer() returns the underlying Dialer
 func (c *httpClient) GetDialer() proxy.ContextDialer {
+	c.proxyMu.RLock()
+	defer c.proxyMu.RUnlock()
 	return c.dialer
 }
 
@@ -309,11 +305,11 @@ func (c *httpClient) GetDialer() proxy.ContextDialer {
 // consistent fingerprinting.
 func (c *httpClient) GetTLSDialer() TLSDialerFunc {
 	// Get the roundTripper from the client's transport
-	rt, ok := c.Transport.(*roundTripper)
+	rt, ok := c.proxySnapshot().Transport.(*roundTripper)
 	if !ok {
 		// Fallback to a simple TLS dialer if the transport is not a roundTripper
 		return func(ctx context.Context, network, addr string) (net.Conn, error) {
-			return c.dialer.DialContext(ctx, network, addr)
+			return c.GetDialer().DialContext(ctx, network, addr)
 		}
 	}
 
@@ -356,73 +352,45 @@ func (c *httpClient) applyFollowRedirect() {
 //
 //	"http://user:pass@host:port"
 func (c *httpClient) SetProxy(proxyUrl string) error {
-	currentProxy := c.config.proxyUrl
-
-	// validateConfig only runs when the client is built, so the proxy related checks have
-	// to be repeated here. Otherwise a client created without a proxy could be switched to
-	// a TCP only proxy at runtime and silently bypass them.
 	if err := validateProxyConfig(proxyUrl, c.config); err != nil {
 		return err
 	}
 
-	c.logger.Debug("set proxy from %s to %s", c.config.proxyUrl, proxyUrl)
-	c.config.proxyUrl = proxyUrl
-
-	err := c.applyProxy()
-	if err != nil {
-		c.logger.Error("failed to apply new proxy. rolling back to previous used proxy: %v", err)
-		c.config.proxyUrl = currentProxy
-
-		return c.applyProxy()
-	}
-
-	return nil
+	c.logger.Debug("set proxy from %s to %s", c.GetProxy(), proxyUrl)
+	return c.applyProxy(proxyUrl)
 }
 
 // GetProxy returns the proxy URL used by the client.
 func (c *httpClient) GetProxy() string {
+	c.proxyMu.RLock()
+	defer c.proxyMu.RUnlock()
 	return c.config.proxyUrl
 }
 
-func (c *httpClient) applyProxy() error {
-	var dialer proxy.ContextDialer
-	dialer = proxy.Direct
-
-	if c.config.proxyUrl != "" && c.config.proxyDialerFactory == nil {
-		c.logger.Debug("proxy url %s supplied - using proxy connect dialer", c.config.proxyUrl)
-		proxyDialer, err := newConnectDialer(c.config.proxyUrl, c.config.timeout, c.config.localAddr, c.config.dialer, c.config.connectHeaders, c.logger)
-		if err != nil {
-			c.logger.Error("failed to create proxy connect dialer: %s", err.Error())
-			return err
-		}
-
-		dialer = proxyDialer
-	}
-
-	if c.config.proxyDialerFactory != nil {
-		c.logger.Debug("using custom proxy connect dialer")
-		proxyDialer, err := c.config.proxyDialerFactory(c.config.proxyUrl, c.config.timeout, c.config.localAddr, c.config.connectHeaders, c.logger)
-		if err != nil {
-			c.logger.Error("failed to create proxy connect dialer: %s", err.Error())
-			return err
-		}
-
-		dialer = proxyDialer
-	}
-
-	if c.config.dialContext != nil {
-		dialer = &customContextDialer{
-			dialContext: c.config.dialContext,
-		}
-	}
-
-	transport, err := newRoundTripper(c.config.clientProfile, c.config.transportOptions, c.config.serverNameOverwrite, c.config.insecureSkipVerify, c.config.withRandomTlsExtensionOrder, c.config.forceHttp1, c.config.disableHttp3, c.config.disableSessionTickets, c.config.enableProtocolRacing, c.config.certificatePins, c.config.badPinHandler, c.config.certificatePinner, c.config.disableIPV6, c.config.disableIPV4, c.bandwidthTracker, c.config.proxyUrl, c.config.timeout, dialer)
+func (c *httpClient) applyProxy(proxyUrl string) error {
+	dialer, err := buildDialer(c.logger, c.config, proxyUrl)
 	if err != nil {
 		return err
 	}
 
-	c.Transport = transport
+	transport, err := newRoundTripper(c.config.clientProfile, c.config.transportOptions, c.config.serverNameOverwrite, c.config.insecureSkipVerify, c.config.withRandomTlsExtensionOrder, c.config.forceHttp1, c.config.disableHttp3, c.config.disableSessionTickets, c.config.enableProtocolRacing, c.config.certificatePins, c.config.badPinHandler, c.config.certificatePinner, c.config.disableIPV6, c.config.disableIPV4, c.bandwidthTracker, proxyUrl, c.config.timeout, dialer)
+	if err != nil {
+		return err
+	}
 
+	// Keep the previous configuration intact if setup fails.
+	c.proxyMu.Lock()
+	old := c.Transport
+	inUse := c.activeTransport != nil
+	c.activeTransport = nil
+	c.config.proxyUrl = proxyUrl
+	c.dialer = dialer
+	c.Transport = transport
+	c.proxyMu.Unlock()
+
+	if !inUse {
+		closeRetiredTransport(old)
+	}
 	return nil
 }
 
@@ -633,7 +601,7 @@ func (c *httpClient) do(req *http.Request) (*http.Response, error) {
 		c.logger.Debug("raw request bytes sent over wire: %d (%d kb)", len(requestBytes), len(requestBytes)/1024)
 	}
 
-	resp, err := c.Client.Do(req)
+	resp, err := c.doWithTransport(req)
 	if err != nil {
 		c.logger.Debug("failed to do request: %s", err.Error())
 		return nil, err
@@ -646,6 +614,7 @@ func (c *httpClient) do(req *http.Request) (*http.Response, error) {
 	c.logger.Debug("requested %s : status %d", req.URL.String(), resp.StatusCode)
 
 	if c.config.debug {
+		defer resp.Body.Close()
 		responseBytes, err := httputil.DumpResponse(resp, resp.ContentLength > 0)
 		if err != nil {
 			return nil, err
@@ -678,7 +647,6 @@ func (c *httpClient) do(req *http.Request) (*http.Response, error) {
 				if err != nil {
 					return nil, err
 				}
-				defer resp.Body.Close()
 			}
 
 			responseBody := io.NopCloser(bytes.NewBuffer(respBodyBytes))
