@@ -58,7 +58,7 @@ func destroyAll() *C.char {
 		return handleErrorResponse("", false, clientErr)
 	}
 
-	responseString := C.CString(string(jsonResponse))
+	responseString := bytesToCString(jsonResponse)
 
 	unsafePointersLck.Lock()
 	unsafePointers[out.Id] = responseString
@@ -95,7 +95,7 @@ func destroySession(destroySessionParams *C.char) *C.char {
 		return handleErrorResponse(destroySessionInput.SessionId, true, clientErr)
 	}
 
-	responseString := C.CString(string(jsonResponse))
+	responseString := bytesToCString(jsonResponse)
 
 	unsafePointersLck.Lock()
 	unsafePointers[out.Id] = responseString
@@ -146,7 +146,7 @@ func getCookiesFromSession(getCookiesParams *C.char) *C.char {
 		return handleErrorResponse(cookiesInput.SessionId, true, clientErr)
 	}
 
-	responseString := C.CString(string(jsonResponse))
+	responseString := bytesToCString(jsonResponse)
 
 	unsafePointersLck.Lock()
 	unsafePointers[out.Id] = responseString
@@ -199,7 +199,7 @@ func addCookiesToSession(addCookiesParams *C.char) *C.char {
 		return handleErrorResponse(cookiesInput.SessionId, true, clientErr)
 	}
 
-	responseString := C.CString(string(jsonResponse))
+	responseString := bytesToCString(jsonResponse)
 
 	unsafePointersLck.Lock()
 	unsafePointers[out.Id] = responseString
@@ -332,7 +332,7 @@ func request(requestParams *C.char) (out *C.char) {
 		return handleErrorResponse(sessionId, withSession, clientErr)
 	}
 
-	responseString := C.CString(string(jsonResponse))
+	responseString := bytesToCString(jsonResponse)
 
 	unsafePointersLck.Lock()
 	unsafePointers[response.Id] = responseString
@@ -366,7 +366,7 @@ func wsConnect(wsConnectParams *C.char) *C.char {
 		return handleErrorResponse(out.SessionId, out.SessionId != "", tls_client_cffi_src.NewTLSClientError(marshallError))
 	}
 
-	responseString := C.CString(string(jsonResponse))
+	responseString := bytesToCString(jsonResponse)
 
 	unsafePointersLck.Lock()
 	unsafePointers[out.Id] = responseString
@@ -394,7 +394,7 @@ func wsRead(wsReadParams *C.char) *C.char {
 		return handleErrorResponse("", false, tls_client_cffi_src.NewTLSClientError(marshallError))
 	}
 
-	responseString := C.CString(string(jsonResponse))
+	responseString := bytesToCString(jsonResponse)
 
 	unsafePointersLck.Lock()
 	unsafePointers[out.Id] = responseString
@@ -422,7 +422,7 @@ func wsWrite(wsWriteParams *C.char) *C.char {
 		return handleErrorResponse("", false, tls_client_cffi_src.NewTLSClientError(marshallError))
 	}
 
-	responseString := C.CString(string(jsonResponse))
+	responseString := bytesToCString(jsonResponse)
 
 	unsafePointersLck.Lock()
 	unsafePointers[out.Id] = responseString
@@ -450,7 +450,7 @@ func wsClose(wsCloseParams *C.char) *C.char {
 		return handleErrorResponse("", false, tls_client_cffi_src.NewTLSClientError(marshallError))
 	}
 
-	responseString := C.CString(string(jsonResponse))
+	responseString := bytesToCString(jsonResponse)
 
 	unsafePointersLck.Lock()
 	unsafePointers[out.Id] = responseString
@@ -478,7 +478,7 @@ func wsStats(wsStatsParams *C.char) *C.char {
 		return handleErrorResponse("", false, tls_client_cffi_src.NewTLSClientError(marshallError))
 	}
 
-	responseString := C.CString(string(jsonResponse))
+	responseString := bytesToCString(jsonResponse)
 
 	unsafePointersLck.Lock()
 	unsafePointers[out.Id] = responseString
@@ -514,7 +514,7 @@ func handleErrorResponseWithBandwidth(sessionId string, withSession bool, err *t
 		return errStr
 	}
 
-	responseString := C.CString(string(jsonResponse))
+	responseString := bytesToCString(jsonResponse)
 
 	unsafePointersLck.Lock()
 	unsafePointers[response.Id] = responseString
@@ -564,4 +564,19 @@ func transformCookies(cookies []*http.Cookie) []tls_client_cffi_src.Cookie {
 }
 
 func main() {
+}
+
+// bytesToCString copies b into a NUL-terminated C buffer owned by the caller
+// (release it with C.free / freeMemory). C.CString(string(b)) would first copy
+// b into a Go string and then copy that again into C memory; for large
+// responses the extra Go copy is the size of the whole JSON (see issue #165).
+func bytesToCString(b []byte) *C.char {
+	p := C.malloc(C.size_t(len(b) + 1))
+	if p == nil {
+		panic("tls-client: out of memory allocating response buffer")
+	}
+	dst := unsafe.Slice((*byte)(p), len(b)+1)
+	copy(dst, b)
+	dst[len(b)] = 0
+	return (*C.char)(p)
 }
