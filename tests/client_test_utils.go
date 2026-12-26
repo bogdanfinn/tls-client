@@ -400,6 +400,14 @@ var clientFingerprints = map[string]map[string]map[string]string{
 			akamaiFingerprint:     "4:4194304;3:100|10485760|0|m,s,p,a",
 			akamaiFingerprintHash: "dda308d35f4e5db7b52a61720ca1b122",
 		},
+		profiles.Safari_27_3.GetClientHelloStr(): map[string]string{
+			ja3String:             "771,4866-4867-4865-49196-49195-52393-49200-49199-52392-49162-49161-49172-49171-157-156-53-47-49160-49170-10,0-23-65281-10-11-16-5-13-18-51-45-43-27,4588-29-23-24-25,0",
+			ja3Hash:               "ecdf4f49dd59effc439639da29186671",
+			ja4String:             "t13d2013h2_000a,002f,0035,009c,009d,1301,1302,1303,c008,c009,c00a,c012,c013,c014,c02b,c02c,c02f,c030,cca8,cca9_0005,000a,000b,000d,0012,0017,001b,002b,002d,0033,ff01_0403,0804,0401,0503,0805,0805,0501,0806,0601,0201",
+			ja4Hash:               "t13d2013h2_a09f3c656075_7f0f34a4126d",
+			akamaiFingerprint:     "2:0;3:100;4:2097152;9:1|10420225|0|m,s,a,p",
+			akamaiFingerprintHash: "c52879e43202aeb92740be6e8c86ea96",
+		},
 	},
 	safariIpadOs: {
 		tls.HelloIPad_15_6.Str(): map[string]string{
