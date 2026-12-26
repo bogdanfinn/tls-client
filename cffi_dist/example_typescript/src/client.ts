@@ -1,6 +1,8 @@
 import {join} from 'path';
 import {arch, platform} from 'os';
-import {Library, LibraryObject} from 'ffi-napi';
+// use version 2 of koffi: version 3 unloads the library when node exits, which a Go library does not
+// support, so the process hangs instead of exiting after an async call
+import {load} from 'koffi';
 import {
     TLSClientAddCookiesToSessionPayload,
     TLSClientAddCookiesToSessionResponse,
@@ -14,7 +16,7 @@ import {
 } from "@project/types";
 
 export class TLSClient implements TLSClientInstance {
-    private wrapper: LibraryObject<never> | null
+    private wrapper: ReturnType<typeof createWrapper>
 
     constructor() {
         this.wrapper = createWrapper()
@@ -135,16 +137,18 @@ const sharedLibraryFilename = (): string => {
     return `tls-client-xgo-${TLS_CLIENT_VERSION}-${target}`;
 };
 
-const createWrapper = (): LibraryObject<never> => {
+const createWrapper = () => {
     const sharedLibraryPath = join(__dirname, './../../dist/');
     const libraryFilename = sharedLibraryFilename();
 
-    return Library(join(sharedLibraryPath, libraryFilename), {
-        request: ['string', ['string']],
-        getCookiesFromSession: ['string', ['string']],
-        addCookiesToSession: ['string', ['string']],
-        freeMemory: ["void", ['string']],
-        destroyAll: ['string', []],
-        destroySession: ['string', ['string']]
-    });
+    const library = load(join(sharedLibraryPath, libraryFilename));
+
+    return {
+        request: library.func('request', 'string', ['string']),
+        getCookiesFromSession: library.func('getCookiesFromSession', 'string', ['string']),
+        addCookiesToSession: library.func('addCookiesToSession', 'string', ['string']),
+        freeMemory: library.func('freeMemory', 'void', ['string']),
+        destroyAll: library.func('destroyAll', 'string', []),
+        destroySession: library.func('destroySession', 'string', ['string'])
+    };
 }

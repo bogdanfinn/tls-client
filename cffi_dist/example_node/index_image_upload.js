@@ -1,15 +1,16 @@
-const ffi = require('ffi-napi');
+const koffi = require('koffi');
 const fs = require("fs")
 
 // load the tls-client shared package for your OS you are currently running your nodejs script (i'm running on mac)
-const tlsClientLibrary = ffi.Library('./../dist/tls-client-xgo-1.16.0-darwin-amd64.dylib', {
-    'request': ['string', ['string']],
-    'getCookiesFromSession': ['string', ['string']],
-    'addCookiesToSession': ['string', ['string']],
-    'freeMemory': ["void", ['string']],
-    'destroyAll': ['string', []],
-    'destroySession': ['string', ['string']]
-});
+const library = koffi.load('./../dist/tls-client-xgo-1.16.0-darwin-amd64.dylib');
+const tlsClientLibrary = {
+    'request': library.func('request', 'string', ['string']),
+    'getCookiesFromSession': library.func('getCookiesFromSession', 'string', ['string']),
+    'addCookiesToSession': library.func('addCookiesToSession', 'string', ['string']),
+    'freeMemory': library.func('freeMemory', 'void', ['string']),
+    'destroyAll': library.func('destroyAll', 'string', []),
+    'destroySession': library.func('destroySession', 'string', ['string'])
+};
 
 const contents = fs.readFileSync('./cb_example.png', {encoding: 'base64'});
 
