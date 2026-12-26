@@ -7,7 +7,9 @@ Built on `github.com/bogdanfinn/utls`, `fhttp`, `quic-go-utls` and `websocket`. 
 this repo after a release there and a version bump in `go.mod`. For local work across repos, uncomment the
 `replace` directives at the bottom of `go.mod`; comment them out again before a release. The root `go.mod` never
 ships an active `replace`. Exception: `cffi_dist/go.mod` keeps `replace github.com/bogdanfinn/tls-client => ..`
-active, so the shared library is always built from the same checkout.
+active, so the shared library is always built from the same checkout. After every change to the root `go.mod`
+(version bumps, new dependencies), run `go mod tidy` in `cffi_dist` too; CI builds it with `-mod=readonly` and
+fails otherwise.
 
 ## Layout
 

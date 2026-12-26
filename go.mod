@@ -4,10 +4,10 @@ go 1.27
 
 require (
 	github.com/bdandy/go-socks4 v1.2.3
-	github.com/bogdanfinn/fhttp v0.7.4
-	github.com/bogdanfinn/quic-go-utls v1.0.14-utls
+	github.com/bogdanfinn/fhttp v0.7.5
+	github.com/bogdanfinn/quic-go-utls v1.0.15-utls
 	github.com/bogdanfinn/utls v1.8.3-barnius
-	github.com/bogdanfinn/websocket v1.5.10-barnius
+	github.com/bogdanfinn/websocket v1.5.11-barnius
 	github.com/google/uuid v1.6.0
 	github.com/stretchr/testify v1.11.1
 	github.com/tam7t/hpkp v0.0.0-20160821193359-2b70b4024ed5
