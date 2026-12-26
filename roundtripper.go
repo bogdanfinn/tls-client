@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -24,6 +25,12 @@ import (
 
 const defaultIdleConnectionTimeout = 90 * time.Second
 const CHROME_MAX_FIELD_SECTION_SIZE = 262144
+
+// HTTP/3 settings the transport sends on its own.
+const (
+	http3SettingMaxFieldSectionSize = 0x6
+	http3SettingDatagram            = 0x33
+)
 
 // firefoxClientName is the Client of every Firefox ClientHelloID, the ones of
 // utls and the ones of the profiles in this module.
@@ -314,6 +321,7 @@ func buildHTTP3Transport(cfg *http3Config) (http.RoundTripper, error) {
 	}
 
 	t3.AdditionalSettings = http3Settings
+	t3.AdditionalSettingsOrder = completeHTTP3SettingsOrder(t3.AdditionalSettingsOrder, http3Settings)
 
 	if len(cfg.http3PseudoHeaderOrder) > 0 {
 		t3.PseudoHeaderOrder = cfg.http3PseudoHeaderOrder
@@ -345,6 +353,27 @@ func buildHTTP3Transport(cfg *http3Config) (http.RoundTripper, error) {
 	}
 
 	return t3, nil
+}
+
+// completeHTTP3SettingsOrder appends every setting missing from order, lowest ID
+// first. The HTTP/3 transport writes settings that are not in the order in map
+// order, so without this the fingerprint would change between connections.
+func completeHTTP3SettingsOrder(order []uint64, settings map[uint64]uint64) []uint64 {
+	// The transport adds these on its own. It skips IDs it does not send.
+	missing := []uint64{http3SettingMaxFieldSectionSize, http3SettingDatagram}
+	for id := range settings {
+		missing = append(missing, id)
+	}
+	slices.Sort(missing)
+
+	complete := slices.Clone(order)
+	for _, id := range missing {
+		if !slices.Contains(complete, id) {
+			complete = append(complete, id)
+		}
+	}
+
+	return complete
 }
 
 // profileDefaultMaxResponseHeaderBytes keeps SETTINGS_MAX_FIELD_SECTION_SIZE out
