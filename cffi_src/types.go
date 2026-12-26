@@ -162,6 +162,10 @@ type TransportOptions struct {
 	// the request has been written, over HTTP/1.1 and HTTP/2. Zero means no
 	// timeout.
 	ResponseHeaderTimeout time.Duration `json:"responseHeaderTimeout"`
+	// LenientResponseHeaders skips malformed header lines in HTTP/1.x
+	// responses instead of failing the request. Like all transport
+	// options it must be set when the session is created.
+	LenientResponseHeaders bool `json:"lenientResponseHeaders"`
 }
 
 type PriorityFrames struct {

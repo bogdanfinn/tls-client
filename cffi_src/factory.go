@@ -391,6 +391,7 @@ func getTlsClient(requestInput RequestInput, sessionId string, withSession bool)
 			ReadIdleTimeout:        requestInput.TransportOptions.ReadIdleTimeout,
 			PingTimeout:            requestInput.TransportOptions.PingTimeout,
 			ResponseHeaderTimeout:  requestInput.TransportOptions.ResponseHeaderTimeout,
+			LenientResponseHeaders: requestInput.TransportOptions.LenientResponseHeaders,
 			// RootCAs:                requestInput.TransportOptions.RootCAs,
 		}
 
