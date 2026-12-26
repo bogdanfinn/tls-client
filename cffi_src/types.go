@@ -42,6 +42,15 @@ type GetCookiesFromSessionInput struct {
 	Url       string `json:"url"`
 }
 
+type GetAllCookiesFromSessionInput struct {
+	SessionId string `json:"sessionId"`
+}
+
+type AddAllCookiesToSessionInput struct {
+	SessionId string   `json:"sessionId"`
+	Cookies   []Cookie `json:"cookies"`
+}
+
 type CookiesFromSessionOutput struct {
 	Id      string   `json:"id"`
 	Cookies []Cookie `json:"cookies"`
