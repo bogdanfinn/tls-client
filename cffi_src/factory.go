@@ -137,6 +137,17 @@ func BuildRequest(input RequestInput) (*http.Request, *TLSClientError) {
 		tlsReq.Host = *input.RequestHostOverride
 	}
 
+	if input.WithBrowserHeaders && len(input.Headers) == 0 && input.CustomTlsClient == nil {
+		if browserHeaders, ok := tls_client.BrowserHeaders(getTlsClientProfile(input.TLSClientIdentifier)); ok {
+			if input.ForceHttp1 || tlsReq.URL.Scheme == "http" {
+				delete(browserHeaders, "priority")
+			}
+			tlsReq.Header = browserHeaders
+
+			return tlsReq, nil
+		}
+	}
+
 	headers := http.Header{}
 
 	for key, value := range input.Headers {
