@@ -124,6 +124,8 @@ type httpClientConfig struct {
 
 	enabledBandwidthTracker bool
 
+	retryPolicy *RetryPolicy
+
 	preHooks  []PreRequestHookFunc
 	postHooks []PostResponseHookFunc
 }
