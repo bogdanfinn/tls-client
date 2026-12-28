@@ -1,26 +1,27 @@
 package tls_client_cffi_src
 
 import (
-	"fmt"
+	"errors"
 	"net/url"
 
 	http "github.com/bogdanfinn/fhttp"
 	tls_client "github.com/bogdanfinn/tls-client"
 )
 
+var errJarNotListable = errors.New("the session has no cookie jar that can list its cookies")
+
 // AllCookiesFromSession returns every cookie the client's jar holds, grouped by
 // the jar's host key, so a whole session can be exported and later restored with
 // SetCookiesToSession. getCookiesFromSession only returns the cookies that would
 // be sent to one URL; this returns the entire jar.
 //
-// It needs the tls-client cookie jar, which is what NewCookieJar and the shared
-// library's withCustomCookieJar build. A bare fhttp jar keeps no enumerable copy
-// of its cookies and is refused with a clear error rather than silently returning
-// nothing.
+// Both the default jar and the one withCustomCookieJar builds can list their
+// cookies. A session without a jar (withoutCookieJar), or with one that cannot,
+// is refused with an error rather than returning nothing.
 func AllCookiesFromSession(client tls_client.HttpClient) (map[string][]Cookie, error) {
 	jar, ok := client.GetCookieJar().(tls_client.CookieJar)
 	if !ok {
-		return nil, fmt.Errorf("the session's cookie jar cannot enumerate its cookies; create the session with a tls-client cookie jar (withCustomCookieJar) to export all cookies")
+		return nil, errJarNotListable
 	}
 
 	out := make(map[string][]Cookie)
@@ -42,7 +43,7 @@ func AllCookiesFromSession(client tls_client.HttpClient) (map[string][]Cookie, e
 // half-importing.
 func SetCookiesToSession(client tls_client.HttpClient, cookies map[string][]Cookie) (map[string][]Cookie, error) {
 	if _, ok := client.GetCookieJar().(tls_client.CookieJar); !ok {
-		return nil, fmt.Errorf("the session's cookie jar cannot enumerate its cookies; create the session with a tls-client cookie jar (withCustomCookieJar) to import all cookies")
+		return nil, errJarNotListable
 	}
 
 	for host, hostCookies := range cookies {
